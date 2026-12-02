@@ -27,6 +27,14 @@ function downloadFile(file) {
     setTimeout(() => URL.revokeObjectURL(href), 60000);
 }
 
+// iOS browsers (Bluefy included) ignore download links, but can share files: Save to Files, AirDrop...
+// Desktop Chrome can share files too on some systems, where a download is still the better choice.
+function shouldShareFile(file) {
+    const iOS = /iPad|iPhone|iPod/.test(navigator.userAgent)
+        || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); // iPadOS reports itself as a Mac
+    return iOS && navigator.canShare?.({ files: [file] }) === true;
+}
+
 export default function BodyComposition() {
     const { bodyComposition, setBodyComposition } = useBodyCompositionContext();
     const [weightKg, setWeightKg] = useState(bodyComposition.weightKg ?? 0);
@@ -156,12 +164,13 @@ export default function BodyComposition() {
     const [fitStatus, setFitStatus] = useState(null);
     const [fitFile, setFitFile] = useState(null);
 
-    // iOS can share files (Save to Files, AirDrop, Garmin Connect...) when the download does not start.
-    const shareFitFile = async () => {
+    const shareFitFile = async (file) => {
         try {
-            await navigator.share({ files: [fitFile], title: fitFile.name });
+            await navigator.share({ files: [file], title: file.name });
         } catch (err) {
-            if (err?.name !== 'AbortError') alert(`.fit file: sharing failed (${err.message}).`);
+            // AbortError: the user closed the share sheet. NotAllowedError: opened too long after the tap
+            // (the file took a while to arrive); the "Save or share" button is shown for a new tap.
+            if (err?.name !== 'AbortError' && err?.name !== 'NotAllowedError') alert(`.fit file: sharing failed (${err.message}).`);
         }
     };
 
@@ -186,7 +195,8 @@ export default function BodyComposition() {
                     const file = new File([response.data], `garmin_weight_${(new Date().toJSON().slice(0, 10))}.fit`,
                         { type: 'application/octet-stream' });
                     setFitFile(file);
-                    downloadFile(file);
+                    if (shouldShareFile(file)) shareFitFile(file);
+                    else downloadFile(file);
                 })
                 .catch(async error => {
                     console.log(error);
@@ -652,12 +662,18 @@ export default function BodyComposition() {
                                     {fitStatus !== null && <Spinner />}
                                     {fitStatus ?? 'Generate only .fit file without Email and Password.'}
                                 </a>
-                                {fitFile && <div className="mb-2 text-sm text-center text-green-700">
-                                    &quot;{fitFile.name}&quot; is ready. If the download did not start,{' '}
-                                    {typeof navigator !== 'undefined' && navigator.canShare?.({ files: [fitFile] })
-                                        ? <><button type="button" className="underline" onClick={shareFitFile}>share it</button> to save it to Files or open it in another app.</>
-                                        : <><button type="button" className="underline" onClick={() => downloadFile(fitFile)}>download it again</button>.</>}
-                                </div>}
+                                {fitFile && (shouldShareFile(fitFile)
+                                    ? <div className="mb-2 text-sm text-center text-green-700">
+                                        &quot;{fitFile.name}&quot; is ready.
+                                        <button type="button" onClick={() => shareFitFile(fitFile)}
+                                            className='block mx-auto mt-2 bg-green-600 hover:bg-green-700 text-white font-bold py-2 px-4 rounded'>
+                                            Save or share .fit file
+                                        </button>
+                                    </div>
+                                    : <div className="mb-2 text-sm text-center text-green-700">
+                                        &quot;{fitFile.name}&quot; is ready. If the download did not start,{' '}
+                                        <button type="button" className="underline" onClick={() => downloadFile(fitFile)}>download it again</button>.
+                                    </div>)}
                                 <span>It can be used to manually upload data to the <a href='https://connect.garmin.com/modern/import-data' className="underline" target='_blank' >
                                     Garmin Connect website
                                 </a> in case you don&apos;t want to provide your credentials or if the API has a problem with too many requests.</span>
