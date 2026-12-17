@@ -1,5 +1,8 @@
 # Vitafit Body Composition
 
+> [!IMPORTANT]
+> **This project is archived and no longer maintained.** Development continues in [capitantrueno/vitafit-scale](https://github.com/capitantrueno/vitafit-scale), a new web app written for the Vitafit scale. Please open issues there.
+
 Web app that reads weight and body composition from a **Vitafit VT7018 scale** ("Vitafit Body Fat") over Web Bluetooth, without the official Vitafit app, and uploads the results to:
 
 - **Garmin Connect**, through a proxy API.
